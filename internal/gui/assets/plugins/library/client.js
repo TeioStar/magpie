@@ -79,6 +79,7 @@ magpie.plugin("library", (ctx) => {
   let autoChecked = false; // the page checked by itself, as the server said it was due (#1449)
   let updatingAll = false; // Update all, picked from the bar's menu
   let regrouping = false; // the skills' repositories fetched to group them again
+  let refreshingLocalSkills = false; // reading agents' skill folders again by hand
   // the same for the Claude plugins (library/plugin_check.go)
   let checkingPlugins = false, pluginsAutoChecked = false, updatingAllPlugins = false;
   let modal = null;      // what the library has open in the dialog
@@ -997,6 +998,17 @@ magpie.plugin("library", (ctx) => {
     } catch (e) {
       status(e.message, "err");
     }
+  }
+  // A skill can be added to an agent while this page stays open. Read the
+  // same complete Library view used on open, which scans those folders
+  // again; no process or window reload is needed.
+  async function refreshLocalSkills() {
+    if (refreshingLocalSkills) return;
+    refreshingLocalSkills = true;
+    render();
+    await load();
+    refreshingLocalSkills = false;
+    render();
   }
   // the library as the page shows it: what a change did is said once, not shown
   const seen = (v) => JSON.stringify({ ...v, result: undefined });
@@ -8310,7 +8322,7 @@ magpie.plugin("library", (ctx) => {
       rh.setAttribute("aria-busy", "true");
       rh.append(el("span", "label", t("In your agents")), el("span", "grow"), el("span", "note", t("Looking through the agents' skill folders…")));
       body.append(rh);
-    } else if (foundShown().length || sameShown().length) {
+    } else {
       const found = foundShown(), fnames = lib.foundSkills.map((f) => f.name);
       if (pickFound && fnames.length < 2) endFoundPick();
       for (const n of foundPicked) if (!fnames.includes(n)) foundPicked.delete(n);
@@ -8321,7 +8333,12 @@ magpie.plugin("library", (ctx) => {
       // agent pick, and this list is every agent's skills in one (MetalHqa
       // on X found no pick): it sits here instead
       if (!lib.skills.length && all.length > 1) rh.append(skillAgentPick(all));
-      rh.append(el("span", "grow"), el("span", "note", t("not in the library — bring one in to give it to the others")));
+      rh.append(el("span", "grow"));
+      if (found.length || sameShown().length) rh.append(el("span", "note", t("not in the library — bring one in to give it to the others")));
+      const refresh = button(t("Refresh"), "lib-updall lib-refreshlocal", refreshLocalSkills);
+      refresh.disabled = refreshingLocalSkills;
+      if (refreshingLocalSkills) refresh.classList.add("busy");
+      rh.append(refresh);
       // every one at once, rather than a click for each
       if (found.length > 1) {
         const names = found.map((f) => f.name);
